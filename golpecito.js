@@ -2,9 +2,12 @@
 // también con la inercia. Nunca con el movimiento automático.
 // Se carga al final del menú, justo antes de </body>.
 (() => {
-  const TICK_MS = 25;   // Samsung: duración de la vibración
-  const MIN_GAP = 40;   // separación mínima entre golpecitos (ms)
-  const COAST_GAP = 700; // la inercia se da por acabada si no pasa ningún juego en este tiempo
+  const TICK_MS = 50;       // Samsung: duración de cada vibración (subir si se nota poco)
+  const GAP_ANDROID = 80;   // mayor que TICK_MS, para que una vibración no corte la anterior
+  const GAP_IPHONE = 60;
+  const GRACE = 250;        // iPhone no sigue el dedo hasta unos 200 ms después de tocar
+  const STRIP = 600;        // ancho de la tira en que se convierte el interruptor al tocar
+  const COAST_GAP = 700;    // la inercia se da por acabada si no pasa ningún juego en este tiempo
 
   const page = document.querySelector('.page');
   const items = Array.from(document.querySelectorAll('#wheel .item'));
@@ -16,47 +19,56 @@
   // Cuántos juegos han pasado por encima del centro (cambia justo en la tangente)
   const passed = () => items.filter(el => parseFloat(el.style.transform.split(',')[1]) < 0).length;
 
-  // iPhone: interruptor nativo invisible encima del menú. Al moverlo de lado bajo
-  // el dedo, el iPhone cree que lo estamos deslizando y da el golpecito.
-  let sw = null, width = 0, x = 0, on = false, pending = false, timer = 0;
-  const place = () => { sw.style.transform = `translateX(${x - width * (on ? 0.9 : 0.1)}px)`; };
-  const rest = () => { sw.style.transform = `translateX(${(page.clientWidth - width) / 2}px)`; };
-  const size = () => {
-    width = Math.max(page.clientWidth * 1.2, page.clientHeight * 1.7);
-    sw.style.width = width + 'px';
-    sw.style.height = page.clientHeight + 'px';
-    rest();
-  };
+  // iPhone: un interruptor nativo invisible cubre el menú. Al tocar se convierte en una
+  // tira fina bajo el dedo y, al moverlo de lado, el iPhone cree que lo deslizamos.
+  let sw = null, x = 0, y = 0, on = false, pending = false, startTime = 0;
+  const place = () => { sw.style.transform = `translate(${x - STRIP * (on ? 0.9 : 0.1)}px, ${y - 6}px)`; };
+  const cover = el => { el.style.width = page.clientWidth + 'px'; el.style.height = page.clientHeight + 'px'; };
 
-  if (!vibrate && navigator.maxTouchPoints > 0) {
-    sw = document.createElement('input');
-    sw.type = 'checkbox';
-    sw.setAttribute('switch', '');
-    sw.setAttribute('aria-hidden', 'true');
-    sw.tabIndex = -1;
+  // Se usa un interruptor nuevo en cada toque: iOS recuerda el primer toque del anterior
+  function newSwitch() {
+    const el = document.createElement('input');
+    el.type = 'checkbox';
+    el.setAttribute('switch', '');
+    el.setAttribute('aria-hidden', 'true');
+    el.tabIndex = -1;
     // Añadiendo #ver a la dirección se ve el interruptor (para hacer pruebas)
-    sw.style.cssText = 'position:absolute;left:0;top:0;margin:0;z-index:5;touch-action:none;' +
+    el.style.cssText = 'position:absolute;left:0;top:0;margin:0;z-index:5;touch-action:none;' +
       '-webkit-tap-highlight-color:transparent;opacity:' + (location.hash === '#ver' ? 0.3 : 0);
-    page.style.overflow = 'hidden';
-    page.appendChild(sw);
+    cover(el);
 
-    const follow = e => { x = e.touches[0].clientX; pending = false; place(); };
-    sw.addEventListener('touchstart', e => { clearTimeout(timer); on = sw.checked; follow(e); }, { passive: true });
-    sw.addEventListener('touchmove', follow, { passive: true });
-    const end = () => { timer = setTimeout(rest, 50); };
-    sw.addEventListener('touchend', end);
-    sw.addEventListener('touchcancel', end);
+    const follow = e => { x = e.touches[0].clientX; y = e.touches[0].clientY; pending = false; place(); };
+    el.addEventListener('touchstart', e => {
+      sw = el; on = false; startTime = performance.now();
+      el.style.width = STRIP + 'px';
+      el.style.height = '12px';
+      follow(e);
+    }, { passive: true });
+    el.addEventListener('touchmove', follow, { passive: true });
+    const end = () => {
+      sw = newSwitch();
+      el.style.pointerEvents = 'none';
+      setTimeout(() => el.remove(), 500);
+    };
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
 
     // Un toque sin arrastrar abre el juego que hay debajo
-    sw.addEventListener('click', e => {
+    el.addEventListener('click', e => {
       e.stopPropagation();
       const link = document.elementsFromPoint(e.clientX, e.clientY)
-        .map(el => el.closest('.item')).find(Boolean);
+        .map(n => n.closest('.item')).find(Boolean);
       if (link) link.click();
     });
 
-    size();
-    addEventListener('resize', size);
+    page.appendChild(el);
+    return el;
+  }
+
+  if (!vibrate && navigator.maxTouchPoints > 0) {
+    page.style.overflow = 'hidden';
+    sw = newSwitch();
+    addEventListener('resize', () => cover(sw));
   }
 
   let lastK = 0, lastTime = 0, dragged = false, coastUntil = 0;
@@ -71,12 +83,12 @@
 
   function tick() {
     const now = performance.now();
-    if (now - lastTime < MIN_GAP) return;
-    if (sw) {
-      if (pending) return;
-      on = !on; pending = true; place();               // iPhone
-    } else if (vibrate) {
-      vibrate(TICK_MS);                                 // Samsung
+    if (sw) {                                           // iPhone
+      if (pending || now - startTime < GRACE || now - lastTime < GAP_IPHONE) return;
+      on = !on; pending = true; place();
+    } else if (vibrate) {                               // Samsung
+      if (now - lastTime < GAP_ANDROID) return;
+      vibrate(TICK_MS);
     }
     lastTime = now;
   }
@@ -105,3 +117,4 @@
   page.addEventListener('pointerup', release);
   page.addEventListener('pointercancel', release);
 })();
+
