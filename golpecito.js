@@ -1,3 +1,5 @@
+
+
 // Golpecito al pasar cada juego por la tangente izquierda: al arrastrar y, en Samsung,
 // también con la inercia. Nunca con el movimiento automático.
 // Se carga al final del menú, justo antes de </body>.
@@ -21,7 +23,7 @@
 
   // iPhone: un interruptor nativo invisible cubre el menú. Al tocar se convierte en una
   // tira fina bajo el dedo y, al moverlo de lado, el iPhone cree que lo deslizamos.
-  let sw = null, x = 0, y = 0, on = false, pending = false, startTime = 0;
+  let sw = null, x = 0, y = 0, on = false, pending = false, startTime = 0, openedAt = -1000;
   const place = () => { sw.style.transform = `translate(${x - STRIP * (on ? 0.9 : 0.1)}px, ${y - 6}px)`; };
   const cover = el => { el.style.width = page.clientWidth + 'px'; el.style.height = page.clientHeight + 'px'; };
 
@@ -37,29 +39,39 @@
       '-webkit-tap-highlight-color:transparent;opacity:' + (location.hash === '#ver' ? 0.3 : 0);
     cover(el);
 
-    const follow = e => { x = e.touches[0].clientX; y = e.touches[0].clientY; pending = false; place(); };
+    let link = null, firstY = 0, moved = 0;
+    const follow = e => {
+      x = e.touches[0].clientX; y = e.touches[0].clientY;
+      moved = Math.max(moved, Math.abs(y - firstY));
+      pending = false; place();
+    };
     el.addEventListener('touchstart', e => {
       sw = el; on = false; startTime = performance.now();
+      const t = e.touches[0];
+      firstY = t.clientY; moved = 0;
+      // Juego que hay debajo del dedo, por si es un simple toque
+      link = document.elementsFromPoint(t.clientX, t.clientY)
+        .map(n => n.closest('.item')).find(Boolean);
       el.style.width = STRIP + 'px';
       el.style.height = '12px';
       follow(e);
     }, { passive: true });
     el.addEventListener('touchmove', follow, { passive: true });
-    const end = () => {
+    const replace = () => {
       sw = newSwitch();
       el.style.pointerEvents = 'none';
       setTimeout(() => el.remove(), 500);
     };
-    el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', end);
-
-    // Un toque sin arrastrar abre el juego que hay debajo
-    el.addEventListener('click', e => {
-      e.stopPropagation();
-      const link = document.elementsFromPoint(e.clientX, e.clientY)
-        .map(n => n.closest('.item')).find(Boolean);
-      if (link) link.click();
+    // Un toque sin arrastrar abre el juego al levantar el dedo
+    el.addEventListener('touchend', () => {
+      if (link && moved < 6 && performance.now() - startTime < 600) {
+        openedAt = performance.now();
+        link.click();
+      }
+      replace();
     });
+    el.addEventListener('touchcancel', replace);
+    el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
 
     page.appendChild(el);
     return el;
@@ -67,6 +79,10 @@
 
   if (!vibrate && navigator.maxTouchPoints > 0) {
     page.style.overflow = 'hidden';
+    // Evita que el mismo toque abra el juego dos veces
+    page.addEventListener('click', e => {
+      if (e.isTrusted && performance.now() - openedAt < 700) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
     sw = newSwitch();
     addEventListener('resize', () => cover(sw));
   }
@@ -117,4 +133,3 @@
   page.addEventListener('pointerup', release);
   page.addEventListener('pointercancel', release);
 })();
-
