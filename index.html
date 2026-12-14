@@ -655,6 +655,40 @@
   let R = 300, pitch = 50, shiftK = 80;
   let rendered = NaN;
 
+  // ── Vibración tipo ruleta de la fortuna ──────────────────────────────────
+  // Un "tic" cada vez que un juego pasa por la línea central (el punto más a la
+  // izquierda del arco, donde la tangente es vertical). Solo suena cuando la
+  // rueda la mueve el usuario (dedo, inercia o rueda del ratón), nunca en el vaivén solo.
+  const TICK_MS = 12;                             // duración de cada vibración (ms)
+  const canVibrate = typeof navigator.vibrate === 'function';
+  let userDriven = false, lastK = null, lastTickT = 0, iosSwitch = null;
+  if (!canVibrate) {
+    // Safari de iPhone no tiene vibrate(): un interruptor nativo da un golpecito háptico al cambiar
+    const l = document.createElement('label');
+    l.setAttribute('aria-hidden', 'true');
+    l.style.cssText = 'position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none';
+    const i = document.createElement('input');
+    i.type = 'checkbox'; i.setAttribute('switch', '');
+    l.appendChild(i); document.body.appendChild(l);
+    iosSwitch = l;
+  }
+  function tic() {
+    const t = performance.now();
+    if (t - lastTickT < 30) return;               // no más de uno cada 30 ms aunque gire muy rápido
+    lastTickT = t;
+    try {
+      if (canVibrate) navigator.vibrate(TICK_MS);
+      else if (iosSwitch) iosSwitch.click();
+    } catch (_) {}
+  }
+  function haptics() {
+    const k = Math.floor(clamp(pos, 0, maxPos) + half);   // cambia al pasar un juego por el centro
+    if (lastK === null) { lastK = k; return; }
+    if (k === lastK) return;
+    lastK = k;
+    if (mode === 'drag' || (mode === 'free' && userDriven)) tic();
+  }
+
   // ── Geometría: se recalcula al cambiar el tamaño de la pantalla ──────────
   function layout() {
     const h = wheel.clientHeight, w = wheel.clientWidth;
@@ -699,6 +733,7 @@
   // ── Reanudar el vaivén automático ────────────────────────────────────────
   function resumeAuto() {
     mode = 'auto';
+    userDriven = false;
     dir = lastDir !== 0 ? lastDir : (pos < maxPos / 2 ? 1 : -1);
     if (pos >= maxPos - 0.01) dir = -1;
     if (pos <= 0.01) dir = 1;
@@ -738,6 +773,7 @@
         idle = 0;
       }
     }
+    haptics();
     render();
   }
 
@@ -769,6 +805,7 @@
     pos = clamp(pos + dPos, -2.2, maxPos + 2.2);
     vSmooth = vSmooth * 0.6 + (dPos / dt) * 0.4;
     if (dPos !== 0) lastDir = dPos > 0 ? 1 : -1;
+    haptics();
     render();
   });
 
@@ -776,6 +813,7 @@
     if (e.pointerId !== pid) return;
     pid = null;
     page.classList.remove('dragging');
+    userDriven = dragged;
     if (dragged) {
       suppress = true;                            // que el arrastre no abra un juego
       const parado = (e.timeStamp - lastT) > 90;  // soltó con el dedo quieto: sin inercia
@@ -800,6 +838,8 @@
     pos = clamp(pos + dy / (pitch * 1.4), 0, maxPos);
     if (dy) lastDir = dy > 0 ? 1 : -1;
     mode = 'free'; vel = 0; idle = 0;
+    userDriven = true;
+    haptics();
   }, { passive: false });
 
   if ('ResizeObserver' in window) new ResizeObserver(layout).observe(wheel);
