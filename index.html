@@ -9,7 +9,9 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
-      min-height: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
       background: #000000;
       color: #e8e8f0;
       font-family: 'Nunito', sans-serif;
@@ -32,75 +34,101 @@
     .page {
       position: relative;
       z-index: 3;
-      min-height: 100vh;
-      min-height: 100dvh;
+      height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 2px 40px;
-      gap: 0;
+      padding: 10px 16px;
+      /* El arrastre vertical lo gestiona la rueda, no el navegador */
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      cursor: grab;
     }
+    .page.dragging { cursor: grabbing; }
+    .page.dragging .item { pointer-events: none; }
 
     h1 {
+      flex-shrink: 0;
       font-family: 'Fredoka One', cursive;
-      font-size: clamp(1.1rem, min(3vw, 4.2vh), 2.2rem);
+      font-size: clamp(1.2rem, min(5.5vw, 4.2vh), 2.2rem);
       color: #fff;
       letter-spacing: 0.03em;
-      margin-bottom: clamp(2px, 0.6vh, 10px);
+      margin-bottom: clamp(2px, 1vh, 12px);
       text-align: center;
       text-shadow: 0 2px 10px rgba(0,0,0,0.65);
     }
     h1 span { color: #a78bfa; }
 
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: clamp(0px, 0.3vh, 10px);
+    /* La rueda: el script coloca cada juego sobre un arco y ajusta
+       --row-h / --icon / --fs al tamaño de la pantalla. */
+    .wheel {
+      --row-h: 48px;
+      --icon: 38px;
+      --fs: 17px;
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
       width: 100%;
       max-width: 560px;
+      max-height: 720px;
     }
 
     .item {
+      position: absolute;
+      left: 0; right: 0; top: 50%;
+      height: var(--row-h);
+      margin-top: calc(var(--row-h) / -2);
+      transform-origin: 0 50%;
+      will-change: transform, opacity;
       display: flex;
       align-items: center;
-      gap: clamp(10px, 2vw, 22px);
+      gap: clamp(10px, 2.5vw, 20px);
       text-decoration: none;
       color: #e8e8f0;
-      padding: clamp(1px, 0.3vh, 8px) clamp(10px, 2vw, 20px);
+      padding: 0 clamp(10px, 2vw, 20px);
       border-radius: 14px;
       border: 1px solid transparent;
-      transition: background 0.15s, border-color 0.15s, transform 0.15s;
+      transition: background 0.15s, border-color 0.15s;
+      -webkit-user-drag: none;
     }
-    .item:hover {
-      background: rgba(255,255,255,0.04);
-      border-color: var(--c, #a78bfa);
-      transform: translateX(6px);
+    @media (hover: hover) {
+      .item:hover {
+        background: rgba(255,255,255,0.05);
+        border-color: var(--c, #a78bfa);
+      }
+      .item:hover .icon, .item:hover .name { transform: translateX(5px); }
+      .item:hover .arrow { opacity: 1; transform: translateX(4px); }
     }
 
     .icon {
-      width: clamp(22px, min(5vw, 3.6vh), 46px);
-      height: clamp(22px, min(5vw, 3.6vh), 46px);
+      width: var(--icon);
+      height: var(--icon);
       flex-shrink: 0;
       filter: drop-shadow(0 0 6px var(--c, #a78bfa));
+      transition: transform 0.15s;
     }
 
     .name {
       font-family: 'Fredoka One', cursive;
-      font-size: clamp(0.75rem, min(2vw, 2.1vh), 1.15rem);
+      font-size: var(--fs);
       letter-spacing: 0.01em;
+      white-space: nowrap;
       color: #fff;
       text-shadow: 0 1px 8px rgba(0,0,0,0.7);
+      transition: transform 0.15s;
     }
 
     .arrow {
       margin-left: auto;
-      font-size: clamp(0.75rem, 1.2vw, 0.9rem);
+      font-size: 0.9rem;
       color: var(--c, #a78bfa);
       opacity: 0;
       transition: opacity 0.15s, transform 0.15s;
     }
-    .item:hover .arrow { opacity: 1; transform: translateX(4px); }
 
     #soundBtn {
       position: fixed;
@@ -122,20 +150,6 @@
     }
     #soundBtn:hover { border-color: rgba(125,211,252,0.5); background: rgba(8,13,26,0.8); }
 
-    /* Ajustes solo para móviles (iPhone/Android) para que la lista completa
-       quepa en la pantalla sin salirse; el diseño de escritorio no se toca. */
-    @media (max-width: 600px) {
-      .page { padding: 2px 16px; }
-      .item {
-        padding: clamp(1px, 0.2vh, 3px) clamp(8px, 3vw, 14px);
-        gap: clamp(8px, 3vw, 14px);
-      }
-      .icon {
-        width: clamp(22px, min(8vw, 3.6vh), 34px);
-        height: clamp(22px, min(8vw, 3.6vh), 34px);
-      }
-      .name { font-size: clamp(0.75rem, min(3.2vw, 2.1vh), 1rem); }
-    }
   </style>
 
   <link rel="apple-touch-icon" href="/icons/icon-apple-180.png"/>
@@ -153,7 +167,7 @@
 <div class="page">
   <h1>Pasatiempos <span>&amp;</span> Juegos</h1>
 
-  <nav class="list">
+  <nav class="wheel" id="wheel">
 
     <a class="item" href="https://puzzleluis.vercel.app" target="_blank" style="--c:#f59e0b">
       <svg class="icon" viewBox="0 0 52 52" fill="none">
@@ -614,6 +628,189 @@
     
     </nav>
 </div>
+
+<!-- ═══════════ RUEDA DEL MENÚ: 12 juegos visibles, arrastre, inercia y vaivén automático ═══════════ -->
+<script>
+(() => {
+  const VISIBLE    = 12;                          // juegos a la vista
+  const THETA_MAX  = 58 * Math.PI / 180;          // ángulo del juego de los extremos (curvatura de la rueda)
+  const AUTO_SPEED = 0.6;                         // juegos por segundo en el vaivén automático
+  const IDLE_DELAY = 1.2;                         // segundos quieta antes de reanudar el vaivén
+  const DRAG_START = 6;                           // píxeles para considerar que es un arrastre y no un toque
+
+  const page  = document.querySelector('.page');
+  const wheel = document.getElementById('wheel');
+  const items = Array.from(wheel.querySelectorAll('.item'));
+  const N      = items.length;
+  const maxPos = Math.max(0, N - VISIBLE);        // posición 0 = primeros 12; maxPos = últimos 12
+  const half   = (VISIBLE - 1) / 2;
+  const stepRad = THETA_MAX / half;               // ángulo entre un juego y el siguiente
+
+  items.forEach(a => { a.draggable = false; });
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  let pos = 0, vel = 0, dir = 1, lastDir = 0;
+  let mode = 'auto';                              // auto | hold | drag | free
+  let idle = 0;
+  let R = 300, pitch = 50, shiftK = 80;
+  let rendered = NaN;
+
+  // ── Geometría: se recalcula al cambiar el tamaño de la pantalla ──────────
+  function layout() {
+    const h = wheel.clientHeight, w = wheel.clientWidth;
+    if (!h || !w) return;
+    const s = Math.sin(THETA_MAX);
+    const rowH = clamp((h / 2) / s * stepRad * 0.82, 22, 62);
+    R = Math.max(40, (h / 2 - rowH * 0.34) / s);
+    pitch = R * stepRad;                          // píxeles por juego en el centro de la rueda
+    shiftK = Math.min(150, w * 0.3);
+    wheel.style.setProperty('--row-h', rowH + 'px');
+    wheel.style.setProperty('--icon', Math.max(16, rowH * 0.8) + 'px');
+    wheel.style.setProperty('--fs', clamp(rowH * 0.36, 11, 20) + 'px');
+    rendered = NaN;
+    render();
+  }
+
+  // ── Dibujo: cada juego va sobre un arco (como el borde izquierdo de un óvalo) ──
+  function render() {
+    if (pos === rendered) return;
+    rendered = pos;
+    const c = pos + half;                         // juego que queda en el centro
+    for (let i = 0; i < N; i++) {
+      const el = items[i];
+      const d  = i - c;
+      const fade = clamp((VISIBLE / 2 + 0.6 - Math.abs(d)) / 1.1, 0, 1);
+      if (fade <= 0.01) {
+        if (el._on !== false) { el.style.visibility = 'hidden'; el._on = false; }
+        continue;
+      }
+      if (el._on !== true) { el.style.visibility = 'visible'; el._on = true; }
+      const th = d * stepRad;
+      const co = Math.cos(th);
+      const y  = R * Math.sin(th);
+      const x  = (1 - co) * shiftK;               // los extremos se desplazan hacia la derecha: forma de "("
+      const sx = 0.4 + 0.6 * co;
+      const sy = 0.3 + 0.7 * co;
+      el.style.transform = 'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
+      el.style.opacity = (fade * (0.35 + 0.65 * co)).toFixed(3);
+    }
+  }
+
+  // ── Reanudar el vaivén automático ────────────────────────────────────────
+  function resumeAuto() {
+    mode = 'auto';
+    dir = lastDir !== 0 ? lastDir : (pos < maxPos / 2 ? 1 : -1);
+    if (pos >= maxPos - 0.01) dir = -1;
+    if (pos <= 0.01) dir = 1;
+  }
+
+  // ── Bucle de animación ───────────────────────────────────────────────────
+  let last = performance.now();
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (dt <= 0) return;
+
+    if (mode === 'auto') {
+      if (maxPos > 0) {
+        // más lento cerca de los topes: llega suave, rebota y vuelve
+        const ease = 0.3 + 0.7 * clamp(Math.min(pos, maxPos - pos) / 1.6, 0, 1);
+        vel += (dir * AUTO_SPEED * ease - vel) * Math.min(1, dt * 3);
+        pos += vel * dt;
+        if (pos >= maxPos) { pos = maxPos; dir = -1; vel = -Math.abs(vel) * 0.6; }
+        else if (pos <= 0) { pos = 0;      dir =  1; vel =  Math.abs(vel) * 0.6; }
+      }
+    } else if (mode === 'hold') {
+      // dedo apoyado sin arrastrar todavía: frena para poder tocar un juego
+      vel *= Math.exp(-dt * 14);
+      pos = clamp(pos + vel * dt, -2.2, maxPos + 2.2);
+    } else if (mode === 'free') {
+      const over = pos < 0 ? pos : (pos > maxPos ? pos - maxPos : 0);
+      if (over !== 0) vel += (-120 * over - 15 * vel) * dt;   // muelle: rebote en el tope
+      else            vel *= Math.exp(-dt * 2.4);             // rozamiento de la inercia
+      pos = clamp(pos + vel * dt, -2.2, maxPos + 2.2);
+      if (over !== 0 && Math.abs(over) < 0.003 && Math.abs(vel) < 0.03) { pos = clamp(pos, 0, maxPos); vel = 0; }
+      if (pos >= 0 && pos <= maxPos && Math.abs(vel) < 0.04) {
+        idle += dt;
+        if (idle >= IDLE_DELAY) resumeAuto();
+      } else {
+        idle = 0;
+      }
+    }
+    render();
+  }
+
+  // ── Arrastre con el dedo / ratón ─────────────────────────────────────────
+  let pid = null, startY = 0, lastY = 0, lastT = 0, dragged = false, suppress = false, vSmooth = 0;
+
+  page.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pid = e.pointerId;
+    startY = lastY = e.clientY;
+    lastT = e.timeStamp;
+    dragged = false; suppress = false; vSmooth = 0;
+    mode = 'hold'; idle = 0;
+  });
+
+  page.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    if (!dragged) {
+      if (Math.abs(e.clientY - startY) < DRAG_START) return;
+      dragged = true; mode = 'drag';
+      page.classList.add('dragging');
+      try { page.setPointerCapture(pid); } catch (_) {}
+    }
+    const dy = e.clientY - lastY;
+    const dt = Math.max(0.001, (e.timeStamp - lastT) / 1000);
+    lastY = e.clientY; lastT = e.timeStamp;
+    let dPos = -dy / pitch;                       // dedo hacia abajo = la rueda baja
+    if ((pos < 0 && dPos < 0) || (pos > maxPos && dPos > 0)) dPos *= 0.35;   // resistencia pasado el tope
+    pos = clamp(pos + dPos, -2.2, maxPos + 2.2);
+    vSmooth = vSmooth * 0.6 + (dPos / dt) * 0.4;
+    if (dPos !== 0) lastDir = dPos > 0 ? 1 : -1;
+    render();
+  });
+
+  function endDrag(e) {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    page.classList.remove('dragging');
+    if (dragged) {
+      suppress = true;                            // que el arrastre no abra un juego
+      const parado = (e.timeStamp - lastT) > 90;  // soltó con el dedo quieto: sin inercia
+      vel = parado ? 0 : clamp(vSmooth, -25, 25);
+    } else {
+      vel = 0;
+    }
+    mode = 'free'; idle = 0;
+  }
+  page.addEventListener('pointerup', endDrag);
+  page.addEventListener('pointercancel', endDrag);
+
+  page.addEventListener('click', e => {
+    if (suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; }
+  }, true);
+
+  // Rueda del ratón (escritorio)
+  page.addEventListener('wheel', e => {
+    e.preventDefault();
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16; else if (e.deltaMode === 2) dy *= 300;
+    pos = clamp(pos + dy / (pitch * 1.4), 0, maxPos);
+    if (dy) lastDir = dy > 0 ? 1 : -1;
+    mode = 'free'; vel = 0; idle = 0;
+  }, { passive: false });
+
+  if ('ResizeObserver' in window) new ResizeObserver(layout).observe(wheel);
+  window.addEventListener('resize', layout);
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+  layout();
+  requestAnimationFrame(tick);
+})();
+</script>
+
 
 <!-- ═══════════ CAPA 1: NUBES (WebGL, fondo transparente) ═══════════ -->
 <script>
