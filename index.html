@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -678,7 +679,10 @@
   items.forEach(a => { a.draggable = false; });
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  let pos = 0, vel = 0, dir = 1, lastDir = 0;
+  const EDGE   = 3;  // lugares de separación del borde
+  const minPos = -EDGE;                         // posición más baja: el primer juego queda EDGE lugares dentro
+  const hiPos  = maxPos + EDGE;                 // posición más alta: el último juego queda EDGE lugares dentro
+  let pos = minPos, vel = 0, dir = 1, lastDir = 0;
   let mode = 'auto';                              // auto | hold | drag | free
   let idle = 0;
   let R = 300, pitch = 50, shiftK = 80;
@@ -711,7 +715,7 @@
     } catch (_) {}
   }
   function haptics() {
-    const k = Math.floor(clamp(pos, 0, maxPos) + half);   // cambia al pasar un juego por el centro
+    const k = Math.floor(clamp(pos, minPos, hiPos) + half);   // cambia al pasar un juego por el centro
     if (lastK === null) { lastK = k; return; }
     if (k === lastK) return;
     lastK = k;
@@ -763,9 +767,9 @@
   function resumeAuto() {
     mode = 'auto';
     userDriven = false;
-    dir = lastDir !== 0 ? lastDir : (pos < maxPos / 2 ? 1 : -1);
-    if (pos >= maxPos - 0.01) dir = -1;
-    if (pos <= 0.01) dir = 1;
+    dir = lastDir !== 0 ? lastDir : (pos < (minPos + hiPos) / 2 ? 1 : -1);
+    if (pos >= hiPos - 0.01) dir = -1;
+    if (pos <= minPos + 0.01) dir = 1;
   }
 
   // ── Bucle de animación ───────────────────────────────────────────────────
@@ -777,25 +781,25 @@
     if (dt <= 0) return;
 
     if (mode === 'auto') {
-      if (maxPos > 0) {
+      if (hiPos > minPos) {
         // más lento cerca de los topes: llega suave, rebota y vuelve
-        const ease = 0.3 + 0.7 * clamp(Math.min(pos, maxPos - pos) / 1.6, 0, 1);
+        const ease = 0.3 + 0.7 * clamp(Math.min(pos - minPos, hiPos - pos) / 1.6, 0, 1);
         vel += (dir * AUTO_SPEED * ease - vel) * Math.min(1, dt * 3);
         pos += vel * dt;
-        if (pos >= maxPos) { pos = maxPos; dir = -1; vel = -Math.abs(vel) * 0.6; }
-        else if (pos <= 0) { pos = 0;      dir =  1; vel =  Math.abs(vel) * 0.6; }
+        if (pos >= hiPos) { pos = hiPos; dir = -1; vel = -Math.abs(vel) * 0.6; }
+        else if (pos <= minPos) { pos = minPos;      dir =  1; vel =  Math.abs(vel) * 0.6; }
       }
     } else if (mode === 'hold') {
       // dedo apoyado sin arrastrar todavía: frena para poder tocar un juego
       vel *= Math.exp(-dt * 14);
-      pos = clamp(pos + vel * dt, -2.2, maxPos + 2.2);
+      pos = clamp(pos + vel * dt, minPos - 2.2, hiPos + 2.2);
     } else if (mode === 'free') {
-      const over = pos < 0 ? pos : (pos > maxPos ? pos - maxPos : 0);
+      const over = pos < minPos ? pos - minPos : (pos > hiPos ? pos - hiPos : 0);
       if (over !== 0) vel += (-120 * over - 15 * vel) * dt;   // muelle: rebote en el tope
       else            vel *= Math.exp(-dt * 2.4);             // rozamiento de la inercia
-      pos = clamp(pos + vel * dt, -2.2, maxPos + 2.2);
-      if (over !== 0 && Math.abs(over) < 0.003 && Math.abs(vel) < 0.03) { pos = clamp(pos, 0, maxPos); vel = 0; }
-      if (pos >= 0 && pos <= maxPos && Math.abs(vel) < 0.04) {
+      pos = clamp(pos + vel * dt, minPos - 2.2, hiPos + 2.2);
+      if (over !== 0 && Math.abs(over) < 0.003 && Math.abs(vel) < 0.03) { pos = clamp(pos, minPos, hiPos); vel = 0; }
+      if (pos >= minPos && pos <= hiPos && Math.abs(vel) < 0.04) {
         idle += dt;
         if (idle >= IDLE_DELAY) resumeAuto();
       } else {
@@ -830,8 +834,8 @@
     const dt = Math.max(0.001, (e.timeStamp - lastT) / 1000);
     lastY = e.clientY; lastT = e.timeStamp;
     let dPos = -dy / pitch;                       // dedo hacia abajo = la rueda baja
-    if ((pos < 0 && dPos < 0) || (pos > maxPos && dPos > 0)) dPos *= 0.35;   // resistencia pasado el tope
-    pos = clamp(pos + dPos, -2.2, maxPos + 2.2);
+    if ((pos < minPos && dPos < 0) || (pos > hiPos && dPos > 0)) dPos *= 0.35;   // resistencia pasado el tope
+    pos = clamp(pos + dPos, minPos - 2.2, hiPos + 2.2);
     vSmooth = vSmooth * 0.6 + (dPos / dt) * 0.4;
     if (dPos !== 0) lastDir = dPos > 0 ? 1 : -1;
     haptics();
@@ -864,7 +868,7 @@
     e.preventDefault();
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 16; else if (e.deltaMode === 2) dy *= 300;
-    pos = clamp(pos + dy / (pitch * 1.4), 0, maxPos);
+    pos = clamp(pos + dy / (pitch * 1.4), minPos, hiPos);
     if (dy) lastDir = dy > 0 ? 1 : -1;
     mode = 'free'; vel = 0; idle = 0;
     userDriven = true;
